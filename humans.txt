@@ -1,7 +1,7 @@
 /* TEAM */
   Developer: Florenz Elarcosa
   Contact: f.elarcosa02@gmail.com / 
-  Site: https://dmma-mtac.vercel.app
+  Site: https://dmma-mtac.pages.dev/
 
 /* SITE */
   Last update: 2026

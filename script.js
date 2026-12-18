@@ -3283,4 +3283,342 @@ function dismissPWAToast() {
 
 
 
+// ===================================================
+// INTERACTIVE PERSONNEL ORG CHART (ZOOM, PAN & SVG)
+// ===================================================
 
+const DMMA_ORG_DATA = {
+  id: 'vp-mtac',
+  initials: 'RS',
+  name: 'C/O Rutherford T. Sabrido',
+  role: 'VP for Training & Assessment Center',
+  sub: 'DMMA-MTAC Davao',
+  color: '#9a4d09', // Warm Amber/Brown
+  mobile: '0969 175 7649',
+  email: 'sabrido.rt@dmmacsp.edu',
+  photo: '', // Optional: 'img/sabrido.jpg'
+  children: [
+    {
+      id: 'aeo',
+      initials: 'EA',
+      name: 'Ms. Em Ar R. Aranjuez',
+      role: 'Administrative Executive Officer',
+      sub: 'Administration & Records',
+      color: '#8c9b0f', // Olive Gold
+      mobile: '0969 175 7649',
+      email: 'aranjuez.ea@dmmacsp.edu',
+      photo: '',
+      children: [
+        {
+          id: 'registrar',
+          initials: 'RG',
+          name: 'Training Registrar',
+          role: 'Enrollment & MARINA MISMO',
+          sub: 'Registrar Office',
+          color: '#0747a6',
+          mobile: '',
+          email: 'registrar@dmmacsp.edu',
+          children: []
+        },
+        {
+          id: 'accounting',
+          initials: 'AC',
+          name: 'Finance & Cashier',
+          role: 'Assessment & Billing',
+          sub: 'Finance Unit',
+          color: '#5b0e91',
+          mobile: '',
+          email: 'accounting@dmmacsp.edu',
+          children: []
+        }
+      ]
+    },
+    {
+      id: 'training-dir',
+      initials: 'TD',
+      name: 'Training Director',
+      role: 'STCW Course Supervisor',
+      sub: 'Deck & Engine Modules',
+      color: '#28a728', // Emerald Green
+      mobile: '',
+      email: 'training@dmmacsp.edu',
+      children: [
+        {
+          id: 'sim-head',
+          initials: 'SH',
+          name: 'Simulator Coordinator',
+          role: 'Bridge & Engine Simulators',
+          sub: 'Practical Assessment',
+          color: '#a81313',
+          mobile: '',
+          email: 'simulators@dmmacsp.edu',
+          children: []
+        }
+      ]
+    },
+    {
+      id: 'qmr',
+      initials: 'QM',
+      name: 'Quality Management Rep.',
+      role: 'ISO & MARINA Compliance',
+      sub: 'Quality Assurance',
+      color: '#059669', // Teal Green
+      mobile: '',
+      email: 'qmr@dmmacsp.edu',
+      children: []
+    },
+    {
+      id: 'assessors',
+      initials: 'CA',
+      name: 'Certified Assessors',
+      role: 'Master Mariners & Chief Eng.',
+      sub: 'Practical & Written Exams',
+      color: '#0284c7', // Ocean Blue
+      mobile: '',
+      email: 'assessors@dmmacsp.edu',
+      children: []
+    }
+  ]
+};
+
+(function initInteractiveOrgChart() {
+  const viewport = document.getElementById('orgViewport');
+  const stage = document.getElementById('orgStage');
+  const treeEl = document.getElementById('orgTree');
+  const svgEl = document.getElementById('orgConnectors');
+  if (!viewport || !stage || !treeEl || !svgEl) return;
+
+  let scale = 1;
+  let panX = 0;
+  let panY = 0;
+  let isDragging = false;
+  let startX = 0;
+  let startY = 0;
+
+  // 1. Render Recursive Tree Nodes
+  function buildNodeHTML(node, hasParent = false) {
+    const hasChildren = Array.isArray(node.children) && node.children.length > 0;
+    const avatarInner = node.photo
+      ? `<img src="${node.photo}" alt="${node.name}" />`
+      : node.initials;
+
+    const childrenHTML = hasChildren
+      ? `<div class="org-children-row">${node.children.map(c => buildNodeHTML(c, true)).join('')}</div>`
+      : '';
+
+    return `
+      <div class="org-branch">
+        <div class="org-node-card" data-node-id="${node.id}" style="border-top: 3px solid ${node.color};">
+          ${hasParent ? `<span class="org-dot-top" style="background:${node.color};"></span>` : ''}
+          <div class="org-avatar" style="background:${node.color};">${avatarInner}</div>
+          <div class="org-name">${node.name}</div>
+          <div class="org-role" style="color:${node.color};">${node.role}</div>
+          <div class="org-sub">${node.sub || ''}</div>
+          ${hasChildren ? `<span class="org-dot-bottom" style="background:${node.color};"></span>` : ''}
+        </div>
+        ${childrenHTML}
+      </div>
+    `;
+  }
+
+  treeEl.innerHTML = buildNodeHTML(DMMA_ORG_DATA, false);
+
+  // 2. Draw Smooth Curved SVG Lines Between Parent & Child Cards
+  function drawConnectors() {
+    svgEl.innerHTML = '';
+    const stageRect = stage.getBoundingClientRect();
+
+    function connectNode(node) {
+      if (!node.children || !node.children.length) return;
+      const parentEl = treeEl.querySelector(`[data-node-id="${node.id}"]`);
+      if (!parentEl) return;
+
+      const pRect = parentEl.getBoundingClientRect();
+      const x1 = (pRect.left + pRect.width / 2 - stageRect.left) / scale;
+      const y1 = (pRect.bottom - stageRect.top) / scale;
+
+      node.children.forEach(child => {
+        const childEl = treeEl.querySelector(`[data-node-id="${child.id}"]`);
+        if (childEl) {
+          const cRect = childEl.getBoundingClientRect();
+          const x2 = (cRect.left + cRect.width / 2 - stageRect.left) / scale;
+          const y2 = (cRect.top - stageRect.top) / scale;
+          const midY = (y1 + y2) / 2;
+
+          const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          path.setAttribute('d', `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`);
+          path.setAttribute('fill', 'none');
+          path.setAttribute('stroke', '#94a3b8');
+          path.setAttribute('stroke-width', '1.6');
+          svgEl.appendChild(path);
+        }
+        connectNode(child);
+      });
+    }
+
+    connectNode(DMMA_ORG_DATA);
+  }
+
+  // 3. Apply Transform & Fit Chart Responsively to Screen Size
+  function applyTransform() {
+    stage.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+  }
+
+  function fitToViewport() {
+    scale = 1;
+    panX = 0;
+    panY = 0;
+    applyTransform();
+
+    const vpWidth = viewport.clientWidth;
+    const vpHeight = viewport.clientHeight;
+    const stageWidth = stage.scrollWidth;
+    const stageHeight = stage.scrollHeight;
+
+    // Auto-scale on smaller mobile/tablet screens so full hierarchy fits cleanly
+    const fitScale = Math.min(1, (vpWidth - 24) / stageWidth, (vpHeight - 24) / stageHeight);
+    scale = Math.max(0.42, Number(fitScale.toFixed(2)));
+    panX = (vpWidth - stageWidth * scale) / 2;
+    panY = Math.max(12, (vpHeight - stageHeight * scale) / 2);
+
+    applyTransform();
+    drawConnectors();
+  }
+
+  // 4. Zoom Buttons & Mouse Wheel Zoom
+  function zoomBy(delta) {
+    const prevScale = scale;
+    scale = Math.min(1.8, Math.max(0.35, Number((scale + delta).toFixed(2))));
+    const vpCenterX = viewport.clientWidth / 2;
+    const vpCenterY = viewport.clientHeight / 2;
+    panX = vpCenterX - ((vpCenterX - panX) / prevScale) * scale;
+    panY = vpCenterY - ((vpCenterY - panY) / prevScale) * scale;
+    applyTransform();
+  }
+
+  document.getElementById('orgZoomIn')?.addEventListener('click', () => zoomBy(0.15));
+  document.getElementById('orgZoomOut')?.addEventListener('click', () => zoomBy(-0.15));
+  document.getElementById('orgZoomReset')?.addEventListener('click', fitToViewport);
+
+  viewport.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    zoomBy(e.deltaY < 0 ? 0.1 : -0.1);
+  }, { passive: false });
+
+  // 5. Mouse & Touch Drag Panning
+  viewport.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.org-controls') || e.target.closest('.org-detail-toast')) return;
+    isDragging = true;
+    startX = e.clientX - panX;
+    startY = e.clientY - panY;
+    viewport.setPointerCapture(e.pointerId);
+  });
+
+  viewport.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    panX = e.clientX - startX;
+    panY = e.clientY - startY;
+    applyTransform();
+  });
+
+  viewport.addEventListener('pointerup', (e) => {
+    isDragging = false;
+    viewport.releasePointerCapture(e.pointerId);
+  });
+
+  // 6. Click Card to View Contact Info (Mobile / Email)
+  function findNodeById(node, id) {
+    if (node.id === id) return node;
+    for (const child of node.children || []) {
+      const found = findNodeById(child, id);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  treeEl.addEventListener('click', (e) => {
+    const card = e.target.closest('.org-node-card');
+    if (!card) return;
+    const person = findNodeById(DMMA_ORG_DATA, card.dataset.nodeId);
+    if (!person) return;
+
+    const toast = document.getElementById('orgDetailToast');
+    const content = document.getElementById('orgDetailContent');
+    if (toast && content) {
+      content.innerHTML = `
+        <div style="font-weight:800; color:#0f172a; font-size:0.92rem; margin-bottom:2px;">${person.name}</div>
+        <div style="font-weight:700; color:${person.color}; font-size:0.76rem; margin-bottom:8px;">${person.role}</div>
+        ${person.mobile ? `<div style="font-size:0.78rem; color:#334155; margin-bottom:4px;"><i class="fa-solid fa-phone" style="width:16px;"></i> ${person.mobile}</div>` : ''}
+        ${person.email ? `<div style="font-size:0.78rem; color:#334155;"><i class="fa-solid fa-envelope" style="width:16px;"></i> ${person.email}</div>` : ''}
+      `;
+      toast.classList.remove('is-hidden');
+    }
+  });
+
+  window.closeOrgDetailToast = function() {
+    document.getElementById('orgDetailToast')?.classList.add('is-hidden');
+  };
+
+  // Initialize & Re-fit on Resize
+  requestAnimationFrame(fitToViewport);
+  window.addEventListener('resize', fitToViewport);
+})();
+
+
+
+// ===================================================
+// AUTO CHRISTMAS OVERLAY (DECEMBER ONLY)
+// Touches ONLY the background & non-blocking decorations
+// ===================================================
+(function initChristmasTheme() {
+  const params = new URLSearchParams(window.location.search);
+  const isDecember = new Date().getMonth() === 11; // 11 = December
+  const enableXmas =
+    params.get('xmas') === '1' || (isDecember && params.get('xmas') !== '0');
+
+  if (!enableXmas) return;
+
+  document.body.classList.add('christmas-theme');
+
+  // 1. Fixed Decorative Overlay (Does NOT block clicks)
+  const overlay = document.createElement('div');
+  overlay.className = 'xmas-overlay';
+  overlay.setAttribute('aria-hidden', 'true');
+
+  // Falling snowflakes (varied sizes & speeds)
+  const flakeCount = window.innerWidth < 600 ? 24 : 45;
+  const symbols = ['❄', '❅', '•', '❄'];
+  for (let i = 0; i < flakeCount; i++) {
+    const flake = document.createElement('span');
+    flake.className = 'xmas-flake';
+    flake.style.left = `${Math.random() * 100}%`;
+    flake.style.fontSize = `${10 + Math.random() * 14}px`;
+    flake.style.opacity = `${0.45 + Math.random() * 0.5}`;
+    flake.style.animationDuration = `${7 + Math.random() * 11}s`;
+    flake.style.animationDelay = `-${Math.random() * 12}s`;
+    flake.textContent = symbols[Math.floor(Math.random() * symbols.length)];
+    overlay.appendChild(flake);
+  }
+
+  // Hanging top-corner ornaments (left & right edges)
+  const ornaments = document.createElement('div');
+  ornaments.className = 'xmas-ornaments';
+  ornaments.innerHTML = `
+    <div class="xmas-hang xmas-hang-left-1"><span class="xmas-string"></span><span class="xmas-bauble bauble-red"></span></div>
+    <div class="xmas-hang xmas-hang-left-2"><span class="xmas-string"></span><span class="xmas-bauble bauble-gold"></span></div>
+    <div class="xmas-hang xmas-hang-right-1"><span class="xmas-string"></span><span class="xmas-bauble bauble-green"></span></div>
+    <div class="xmas-hang xmas-hang-right-2"><span class="xmas-string"></span><span class="xmas-bauble bauble-red"></span></div>
+  `;
+  overlay.appendChild(ornaments);
+
+  // Subtle Christmas trees framing the bottom corners
+  const corners = document.createElement('div');
+  corners.className = 'xmas-corner-trees';
+  corners.innerHTML = `
+    <div class="xmas-tree-left">🎄</div>
+    <div class="xmas-tree-right">🎄</div>
+  `;
+  overlay.appendChild(corners);
+
+  document.body.appendChild(overlay);
+})();
